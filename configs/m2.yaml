@@ -1,0 +1,26 @@
+name: m2
+# Dataset is gated and must NOT be redistributed: point this at your own local copy
+# (HF: uitnlp/vigoemotions, or the CSVs of the cloned ViGoEmotions repo).
+data_dir: ViGoEmotions/corpus
+cache_dir: cache
+out_dir: results
+use_pyvi: true            # baseline notebook word-segments with pyvi
+model_name: uitnlp/visobert
+max_len: 200
+batch_size: 32            # effective batch (as baseline)
+micro_batch_size: 16      # per-step batch; gradient accumulation = batch_size / micro_batch_size
+lr: 5.0e-5
+epochs: 12
+warmup_epochs: 1
+dropout: 0.2
+clip_grad: 1.0
+amp: true
+num_workers: 0
+seed: 42
+
+# --- count head (M1/M2) ---
+count_head: true
+n_counts: 5               # cardinality classes k = 1..5 (max in ViGoEmotions)
+select_decoder: d3        # best epoch = val macro-F1 under top-k (k = argmax Q)
+lam: 0.5                  # weight of CE(Q, c). PLACEHOLDER: tune on VAL only (grid 0.1/0.5/1.0).
+mu: 0.1                   # weight of consistency (sum P - E_Q[k])^2. PLACEHOLDER: tune on VAL only (grid 0.01/0.1/1.0)

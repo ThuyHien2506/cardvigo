@@ -1,0 +1,11 @@
+torch>=2.2
+transformers>=4.40
+sentencepiece
+pyvi
+emoji
+pandas
+pyarrow
+numpy
+scikit-learn
+pyyaml
+tqdm

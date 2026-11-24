@@ -44,6 +44,16 @@ z2 = torch.randn(B, 28, requires_grad=True); q2 = torch.randn(B, K, requires_gra
 compute_loss(z2, q2, y, pw, 0.0, 1.0)[0].backward()
 assert z2.grad.abs().sum() > 0 and q2.grad.abs().sum() > 0
 
+# M3 path: no count head, direct consistency to gold c
+l3, p3 = compute_loss(z, None, y, pw, mu=0.5)
+c_gold = y.sum(1).clamp(1, 5)
+assert torch.allclose(p3["cons"], ((torch.sigmoid(z).sum(1) - c_gold) ** 2).mean())
+assert torch.allclose(l3, p3["wbce"] + 0.5 * p3["cons"], atol=1e-6)
+
+# Ordinal loss and label smoothing
+l_ord, p_ord = compute_loss(z, ql, y, pw, lam=0.5, ord_weight=0.2, count_smoothing=0.1)
+assert "count_ord" in p_ord and l_ord > 0
+
 # decoders: exactly k labels, k >= 1, top-k are the highest-probability ones
 P = np.random.RandomState(0).rand(B, 28)
 Q = np.eye(K)[[0, 1, 2, 3, 4, 2]]

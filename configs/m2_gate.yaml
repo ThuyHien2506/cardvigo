@@ -1,0 +1,29 @@
+name: m2_gate
+# M2 Gate: Architectural Interaction between Count Head and Emotion Head
+# Modulates emotion representation h using predicted cardinality distribution Q (FiLM / Gating)
+data_dir: ViGoEmotions/corpus
+cache_dir: cache
+out_dir: results
+use_pyvi: true
+model_name: uitnlp/visobert
+max_len: 200
+batch_size: 32
+micro_batch_size: 16
+lr: 5.0e-5
+epochs: 12
+warmup_epochs: 1
+dropout: 0.2
+clip_grad: 1.0
+amp: true
+num_workers: 0
+seed: 42
+
+count_head: true
+n_counts: 5
+use_gating: true
+lam: 0.1
+mu: 0.1
+count_weighted: true
+count_smoothing: 0.05
+ord_weight: 0.1
+select_decoder: d5

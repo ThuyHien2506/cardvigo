@@ -99,19 +99,39 @@ def main():
                                  num_workers=cfg["num_workers"]) for s in ("val", "test")}
 
     use_count = bool(cfg.get("count_head", False))
+    use_gating = bool(cfg.get("use_gating", False))
     lam, mu = float(cfg.get("lam", 0.0)), float(cfg.get("mu", 0.0))
     model = EmotionClassifier(cfg["model_name"], 28, cfg["dropout"], count_head=use_count,
-                              n_counts=cfg.get("n_counts", 5)).to(device)
-    print(f"count_head={use_count} lam={lam} mu={mu} loss={cfg.get('loss', 'wbce')} asl={cfg.get('asl')}")
+                              n_counts=cfg.get("n_counts", 5), use_gating=use_gating).to(device)
+    print(f"count_head={use_count} use_gating={use_gating} lam={lam} mu={mu} loss={cfg.get('loss', 'wbce')} asl={cfg.get('asl')}")
     n_params = sum(p.numel() for p in model.parameters())
     print(f"params={n_params:,}")
 
     counts = Y["train"].sum(0)
     pos_weight = torch.tensor((len(Y["train"]) - counts) / np.maximum(counts, 1), dtype=torch.float32, device=device)
 
+    count_weight = None
+    if cfg.get("count_weighted", False) and use_count:
+        K = cfg.get("n_counts", 5)
+        card_counts = np.bincount(np.clip(Y["train"].sum(1).astype(int), 1, K), minlength=K + 1)[1:]
+        cw = 1.0 / np.sqrt(np.maximum(card_counts, 1))
+        cw = cw / cw.mean()  # normalize around 1.0
+        count_weight = torch.tensor(cw, dtype=torch.float32, device=device)
+        print(f"count_weight (sqrt balanced) = {np.round(cw, 3)}")
+
+    count_smoothing = float(cfg.get("count_smoothing", 0.0))
+    ord_weight = float(cfg.get("ord_weight", 0.0))
+
     def select_score(vp, vq, vy):
         """Epoch-selection metric on VAL: macro-F1 under the variant's own decoder."""
-        pred = decode.d3(vp, vq) if (use_count and cfg.get("select_decoder", "d3") == "d3") else (vp >= 0.5).astype(int)
+        sec_dec = cfg.get("select_decoder", "d3")
+        if use_count and sec_dec == "d3":
+            pred = decode.d3(vp, vq)
+        elif use_count and sec_dec == "d5":
+            tau = decode.fit_d5(vp, vq, vy)
+            pred = decode.apply_d5(vp, vq, tau)
+        else:
+            pred = (vp >= 0.5).astype(int)
         return f1_score(vy, pred, average="macro", zero_division=0)
 
     steps_per_epoch = (len(train_loader) + accum - 1) // accum
@@ -151,7 +171,9 @@ def main():
                 o = model(b["input_ids"].to(device), b["attention_mask"].to(device))
             ql = o["count_logits"].float() if "count_logits" in o else None
             loss, parts = compute_loss(o["logits"].float(), ql, b["targets"].to(device), pos_weight, lam, mu,
-                                     cfg.get("loss", "wbce"), cfg.get("asl"))
+                                       cfg.get("loss", "wbce"), cfg.get("asl"),
+                                       count_weight=count_weight, count_smoothing=count_smoothing,
+                                       ord_weight=ord_weight)
             scaler.scale(loss / accum).backward()
             losses.append(loss.item())
             for k_, v_ in parts.items():

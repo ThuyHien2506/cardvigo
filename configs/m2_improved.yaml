@@ -1,0 +1,31 @@
+name: m2_improved
+# M2 Improved: Tackling the Count-Head bottleneck
+# 1. Balanced class weights for count classes (mitigates collapse into k=2)
+# 2. Label smoothing (0.05) to prevent early count-head overfitting
+# 3. Ordinal distance loss (Smooth-L1 between expected k and gold c)
+# 4. Soft Top-k (D5) decoder selection on validation
+data_dir: ViGoEmotions/corpus
+cache_dir: cache
+out_dir: results
+use_pyvi: true
+model_name: uitnlp/visobert
+max_len: 200
+batch_size: 32
+micro_batch_size: 16
+lr: 5.0e-5
+epochs: 12
+warmup_epochs: 1
+dropout: 0.2
+clip_grad: 1.0
+amp: true
+num_workers: 0
+seed: 42
+
+count_head: true
+n_counts: 5
+lam: 0.1
+mu: 0.1
+count_weighted: true
+count_smoothing: 0.05
+ord_weight: 0.1
+select_decoder: d5

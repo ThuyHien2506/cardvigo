@@ -1,14 +1,26 @@
 # CardViGo: Cardinality-aware emotion detection on ViGoEmotions
 
-Current status: **M0 baseline only** (ViSoBERT + weighted BCE). See ../pipeline.md for the full plan (M1-M4).
+Current status: M0 baseline plus experimental M1/M2/M3 variants. Results and
+the reproduction protocol are summarized in [docs/results.md](docs/results.md)
+and [docs/reproduction_plan.md](docs/reproduction_plan.md).
 
 ## Data (not included, license forbids redistribution)
-ViGoEmotions is gated: accept the terms at https://huggingface.co/datasets/uitnlp/vigoemotions
-(or use the CSVs from https://github.com/ricardo-tran/ViGoEmotions), then set `data_dir` in
-`configs/m0.yaml` to the folder containing `train.csv`, `val.csv`, `test.csv`.
+ViGoEmotions is gated: request access and accept the terms at
+https://huggingface.co/datasets/uitnlp/vigoemotions. Use only an authorized copy
+of the CSV splits; the dataset is not included or redistributed here.
 
 ## Environment
     pip install -r requirements.txt     # plus a CUDA build of torch for GPU training
+
+## Run M0 in Google Colab
+Open [notebooks/M0.ipynb](notebooks/M0.ipynb), select a GPU runtime, and run the
+cells in order. Upload your authorized `train.csv`, `val.csv`, and `test.csv`
+at the first prompt. At the second prompt, upload `patterns.json` and
+`teencode4.txt` from the [Colab input bundle](notebooks/cardvigo-colab-inputs.zip).
+Edit the configuration cell in the notebook to change the M0 settings.
+The notebook uses the same training pipeline as the M2 notebooks and downloads
+the run report and the `best.pt` checkpoint for M4. The notebook and input
+bundles contain code and configuration files only.
 
 ## Run M0 (from this folder)
     python -m src.train --config configs/m0.yaml --seed 42      # trains, saves probs, evaluates
@@ -24,6 +36,11 @@ resumed gives bit-identical val/test probabilities to an uninterrupted run (CPU,
 
 Outputs in `results/m0/seed<k>/`: `best.pt`, `val/test_probs.npy`, `run.json`, `eval.json`.
 Test is scored once, from the checkpoint chosen by val macro-F1@0.5.
+
+## Run M4 (two-stage)
+M4 requires a trained M0 checkpoint. Train M0 first, then run the dedicated two-stage
+trainer (do not use `src.train`, which trains the emotion model end-to-end):
+    python -m src.twostage --config configs/m4.yaml --seed 42
 
 ## Attribution
 Preprocessing (`src/preprocess.py`), `resources/*` and the model/training recipe follow the official

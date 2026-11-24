@@ -31,22 +31,43 @@ def asymmetric_loss(z, y, gamma_neg=4.0, gamma_pos=1.0, clip=0.05, eps=1e-8):
     return -(pos + neg).sum(1).mean()
 
 
-def compute_loss(z, q_logits, y, pos_weight, lam=0.0, mu=0.0, loss_type="wbce", asl=None):
+def compute_loss(z, q_logits, y, pos_weight, lam=0.0, mu=0.0, loss_type="wbce", asl=None,
+                 count_weight=None, count_smoothing=0.0, ord_weight=0.0):
     """Return (total_loss, parts). `parts` holds detached scalars for logging.
 
-    z: (B, 28) logits; q_logits: (B, K) or None (M0); y: (B, 28) multi-hot float.
-    The consistency term is always computed when a count head exists (M1 logs it
-    with weight 0, which shows how far the two expectations drift apart).
+    z: (B, 28) logits; q_logits: (B, K) or None (M0/M3); y: (B, 28) multi-hot float.
+    When q_logits is None (no count head) and mu > 0, implements M3 (direct count consistency).
+    When q_logits is provided (M1/M2), implements multi-task count CE + optional ordinal loss + consistency.
     """
     if loss_type == "asl":
         l_wbce = asymmetric_loss(z, y, **(asl or {}))  # emotion-branch loss (name kept for logging)
     else:
         l_wbce = F.binary_cross_entropy_with_logits(z, y, pos_weight=pos_weight)
     parts = {"wbce": l_wbce.detach()}
+
+    # M0 / M3 path (no count head)
     if q_logits is None:
+        if mu > 0.0:
+            # M3: direct count regularizer against gold cardinality c
+            c_gold = y.sum(1).clamp(1, 5)
+            l_cons = ((torch.sigmoid(z).sum(1) - c_gold) ** 2).mean()
+            parts["cons"] = l_cons.detach()
+            return l_wbce + mu * l_cons, parts
         return l_wbce, parts
+
+    # M1 / M2 path (+ count head)
+    c_targets = cardinality_targets(y, q_logits.size(-1))
+    l_cnt = F.cross_entropy(q_logits, c_targets, weight=count_weight, label_smoothing=count_smoothing)
     q = q_logits.softmax(-1)
-    l_cnt = F.cross_entropy(q_logits, cardinality_targets(y, q_logits.size(-1)))
-    l_cons = ((torch.sigmoid(z).sum(1) - expected_k(q)) ** 2).mean()
+    ek = expected_k(q)
+    l_cons = ((torch.sigmoid(z).sum(1) - ek) ** 2).mean()
     parts.update({"count_ce": l_cnt.detach(), "cons": l_cons.detach()})
-    return l_wbce + lam * l_cnt + mu * l_cons, parts
+    
+    total = l_wbce + lam * l_cnt + mu * l_cons
+    if ord_weight > 0.0:
+        c_gold = y.sum(1).clamp(1, q_logits.size(-1))
+        l_ord = F.smooth_l1_loss(ek, c_gold.float())
+        parts["count_ord"] = l_ord.detach()
+        total = total + ord_weight * l_ord
+
+    return total, parts

@@ -22,14 +22,15 @@ env/
 cache/
 cache_nopyvi/
 
+
+
 results/
 
-# Log files
-logs/
 
 # Jupyter
 .ipynb_checkpoints/
 *.ipynb
+
 
 # IDE
 .vscode/

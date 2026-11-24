@@ -1,0 +1,25 @@
+name: m4
+# M4: ML-Net style Two-Stage Training (Decoupled Baseline)
+# Stage 1: Load pre-trained M0 encoder (frozen)
+# Stage 2: Train only Count Head on frozen representations with CE loss
+# Decoder: D3 (top-k with k = argmax Q)
+data_dir: ViGoEmotions/corpus
+cache_dir: cache
+out_dir: results
+use_pyvi: true
+model_name: uitnlp/visobert
+max_len: 200
+batch_size: 32
+lr: 1.0e-3
+epochs: 10
+warmup_epochs: 1
+dropout: 0.2
+clip_grad: 1.0
+amp: true
+num_workers: 0
+seed: 42
+
+count_head: true
+n_counts: 5
+select_decoder: d3
+m0_checkpoint: results/m0/seed42/best.pt
